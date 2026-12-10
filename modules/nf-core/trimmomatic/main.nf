@@ -28,8 +28,8 @@ process TRIMMOMATIC {
         "${prefix}.SE.paired.trim.fastq.gz" // HACK to avoid unpaired and paired in the trimmed_reads output
         : "${prefix}.paired.trim_1.fastq.gz /dev/null ${prefix}.paired.trim_2.fastq.gz /dev/null"
     def qual_trim = meta.single_end ?
-        "ILLUMINACLIP:${assetsDir}/All_adaptors-SE.fa:2:30:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:4:15 MINLEN:20" :
-        "ILLUMINACLIP:${assetsDir}/All_adaptors-PE.fa:2:30:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:4:15 MINLEN:20"
+        "ILLUMINACLIP:${assetsDir}/All_adaptors-SE.fa:2:30:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:4:15 MINLEN:20 TOPHRED33" :
+        "ILLUMINACLIP:${assetsDir}/All_adaptors-PE.fa:2:30:10 LEADING:3 TRAILING:3 SLIDINGWINDOW:4:15 MINLEN:20 TOPHRED33"
 
     """
     phredVar=\$(cat $phred)

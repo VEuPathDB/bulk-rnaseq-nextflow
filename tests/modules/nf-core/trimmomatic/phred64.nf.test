@@ -1,0 +1,44 @@
+// Trimmomatic is told the input encoding but was never asked to convert it, so a
+// phred64 library stayed phred64 all the way into HISAT2, which assumes phred33.
+// TOPHRED33 in the step list normalises it once, here. The fixture's quality
+// characters are varied on purpose: the module forces phred33 when every quality
+// line is pure 'I', which would make this test prove nothing.
+nextflow_process {
+
+    name "TRIMMOMATIC phred64 conversion"
+    script "modules/nf-core/trimmomatic/main.nf"
+    process "TRIMMOMATIC"
+    tag "trimmomatic_phred64"
+
+    test("phred64 input is written out as phred33") {
+        when {
+            process {
+                """
+                input[0] = [
+                    [ id:'fx', single_end:true ],
+                    file("${baseDir}/tests/fixtures/trimmomatic/phred64.fastq.gz", checkIfExists: true),
+                    file("${baseDir}/tests/fixtures/trimmomatic/phred64.txt", checkIfExists: true)
+                ]
+                """
+            }
+        }
+        then {
+            assert process.success
+
+            def lines = path(process.out.trimmed_reads[0][1]).linesGzip
+            def quals = (3..<lines.size()).step(4).collect { lines[it] }
+
+            assert quals.size() > 0 : "trimmomatic dropped every read; nothing to check"
+
+            def worst = quals.collect { q -> q.chars.collect { (int) it }.min() }.min()
+            def best  = quals.collect { q -> q.chars.collect { (int) it }.max() }.max()
+
+            // phred33 runs 33..74; anything at or above 64 that is also above the
+            // phred33 ceiling means the output is still phred64.
+            assert worst < 64 :
+                "output quality floor is ASCII ${worst}; still phred64 (expected < 64)"
+            assert best <= 74 :
+                "output quality ceiling is ASCII ${best}; above the phred33 range"
+        }
+    }
+}
