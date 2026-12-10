@@ -1,0 +1,57 @@
+// The paired-end branch must keep secondary alignments: legacy fed all of HISAT2's
+// output to junctions and coverage, and filtered to mate-mapped only for htseq.
+// The fixture's gene block is duplicated verbatim, so the junction-spanning read
+// aligns twice; the second copy is FLAG 0x100 with N in CIGAR and an XS:A: tag.
+nextflow_process {
+
+    name "HISAT2_ALIGN keeps secondary alignments"
+    script "modules/nf-core/hisat2/align/main.nf"
+    process "HISAT2_ALIGN"
+    tag "hisat2_align"
+
+    setup {
+        run("HISAT2_BUILD") {
+            script "modules/nf-core/hisat2/build/main.nf"
+            process {
+                """
+                input[0] = [ [ id:'genome' ], file("${baseDir}/tests/fixtures/hisat2/reference.fa", checkIfExists: true) ]
+                input[1] = [ [ id:'genome' ], [] ]
+                input[2] = [ [ id:'genome' ], [] ]
+                """
+            }
+        }
+    }
+
+    test("paired-end keeps the spliced secondary alignment") {
+        when {
+            process {
+                """
+                input[0] = [
+                    [ id:'pe_spliced', single_end:false ],
+                    [ file("${baseDir}/tests/fixtures/hisat2/pe_spliced_1.fastq.gz", checkIfExists: true),
+                      file("${baseDir}/tests/fixtures/hisat2/pe_spliced_2.fastq.gz", checkIfExists: true) ]
+                ]
+                input[1] = HISAT2_BUILD.out.index
+                input[2] = [ [ id:'genome' ], [] ]
+                """
+            }
+        }
+        then {
+            assert process.success
+
+            def lines = bam(process.out.bam[0][1]).getSamLines()
+            def fields = lines.collect { it.split('\t') }
+            def secondary = fields.findAll { (it[1] as int) & 0x100 }
+
+            assert secondary.size() > 0 : "no secondary alignment survived the filter"
+            assert secondary.any { it[5].contains('N') && it.any { f -> f.startsWith('XS:A:') } } :
+                "no spliced secondary alignment carrying XS:A: survived the filter"
+
+            // -G 12 is still in force: nothing where both read and mate are unmapped.
+            assert fields.every { ((it[1] as int) & 0xC) != 0xC }
+
+            // the primary pair is untouched
+            assert fields.count { ((it[1] as int) & 0x100) == 0 } == 2
+        }
+    }
+}
